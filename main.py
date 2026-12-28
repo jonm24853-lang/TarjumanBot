@@ -34,6 +34,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         resize_keyboard=True
     )
 
+    context.user_data.pop("mode", None)
+
     await update.message.reply_text(
         "مرحباً بك في ترجمان الذكي 🤖\n\n"
         "خدمات الترجمة والكتابة والتلخيص.\n\n"
@@ -46,32 +48,35 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
 
     if text == "🌐 ترجمة عربي ← إنجليزي":
-        context.user_data["mode"] = "ar-en"
+        context.user_data["mode"] = "ar|en"
         await update.message.reply_text(
             "أرسل النص العربي لترجمته إلى الإنجليزية."
         )
         return
 
     if text == "🌐 ترجمة إنجليزي ← عربي":
-        context.user_data["mode"] = "en-ar"
+        context.user_data["mode"] = "en|ar"
         await update.message.reply_text(
             "أرسل النص الإنجليزي لترجمته إلى العربية."
         )
         return
 
     if text == "✍️ إعادة صياغة":
+        context.user_data.pop("mode", None)
         await update.message.reply_text(
             "خدمة إعادة الصياغة قيد التجهيز."
         )
         return
 
     if text == "📝 تلخيص النصوص":
+        context.user_data.pop("mode", None)
         await update.message.reply_text(
             "خدمة تلخيص النصوص قيد التجهيز."
         )
         return
 
     if text == "📢 كتابة إعلان":
+        context.user_data.pop("mode", None)
         await update.message.reply_text(
             "خدمة كتابة الإعلانات قيد التجهيز."
         )
@@ -79,7 +84,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if text == "ℹ️ المساعدة":
         await update.message.reply_text(
-            "اختر خدمة الترجمة ثم أرسل النص المطلوب."
+            "طريقة الاستخدام:\n\n"
+            "1- اختر اتجاه الترجمة.\n"
+            "2- أرسل النص.\n"
+            "3- انتظر نتيجة الترجمة.\n\n"
+            "يمكنك اختيار خدمة أخرى من القائمة."
         )
         return
 
@@ -97,7 +106,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    await update.message.reply_text("⏳ جارٍ ترجمة النص...")
+    await update.message.reply_text(
+        "⏳ جارٍ ترجمة النص..."
+    )
 
     try:
         params = urllib.parse.urlencode({
@@ -113,19 +124,33 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
         with urllib.request.urlopen(request, timeout=20) as response:
-            data = json.loads(response.read().decode("utf-8"))
+            data = json.loads(
+                response.read().decode("utf-8")
+            )
 
-        result = data["responseData"]["translatedText"]
+        if data.get("responseStatus") != 200:
+            raise ValueError(
+                "Translation service returned an error"
+            )
+
+        result = data.get("responseData", {}).get("translatedText")
+
+        if not result:
+            raise ValueError("Empty translation result")
 
         await update.message.reply_text(
             "🌐 الترجمة:\n\n" + result
         )
 
     except Exception as error:
-        logging.error("Translation error: %s", error)
+        logging.error(
+            "Translation error: %s",
+            error
+        )
 
         await update.message.reply_text(
-            "تعذر إتمام الترجمة حالياً. حاول مرة أخرى."
+            "تعذر إتمام الترجمة حالياً.\n"
+            "حاول مرة أخرى بعد قليل."
         )
 
 
@@ -135,7 +160,9 @@ def main():
 
     app = Application.builder().token(TOKEN).build()
 
-    app.add_handler(CommandHandler("start", start))
+    app.add_handler(
+        CommandHandler("start", start)
+    )
 
     app.add_handler(
         MessageHandler(
